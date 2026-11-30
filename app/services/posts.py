@@ -125,7 +125,7 @@ def _conflict(msg: str):
 
 
 def approve_post(db: Session, post: Post) -> Post:
-    if post.status not in ("pending_approval", "draft", "failed", "changes_requested"):
+    if post.status not in ("pending_approval", "draft", "failed"):
         _conflict(f"Post is {post.status.replace('_', ' ')} and cannot be approved")
     post.status, post.approved_at = "approved", utcnow()
     post.scheduled_for = post.scheduled_for or utcnow()
@@ -136,9 +136,10 @@ def approve_post(db: Session, post: Post) -> Post:
 def request_changes(db: Session, post: Post, feedback: str | None) -> Post:
     if not (feedback or "").strip():
         raise HTTPException(400, "Please describe the changes you want")
-    if post.status in ("publishing", "published", "generating"):
+    if post.status in ("publishing", "published", "generating", "changes_requested"):
         _conflict(f"Post is {post.status} and cannot be revised")
     post.status = "changes_requested"
+    post.approval_token = None
     db.commit()
     run_generation(post.id, feedback=feedback.strip())
     return post
