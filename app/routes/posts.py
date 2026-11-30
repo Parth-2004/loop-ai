@@ -125,7 +125,7 @@ def publish_now(pid: int, uid: int = Depends(current_user_id), db: Session = Dep
 
 @router.post("/{pid}/reject")
 def reject(pid: int, uid: int = Depends(current_user_id), db: Session = Depends(get_db)):
-    return {"post": post_dict(db, reject_post(db, _load(db, uid, pid))}
+    return {"post": post_dict(db, reject_post(db, _load(db, uid, pid)))}
 
 
 @router.post("/{pid}/send-approval")
