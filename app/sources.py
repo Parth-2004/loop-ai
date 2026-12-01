@@ -74,7 +74,7 @@ def fetch_website_text(url: str) -> str:
     meta = "\n".join(
         re.findall(r"<meta[^>]+(?:name|property)=[\"'](?:description|og:description|og:title)[\"'][^>]*content=[\"']([^\"']+)", page, re.I)
     )
-    return f"{meta}\n{html_to_text(page)}"[:30000
+    return f"{meta}\n{html_to_text(page)}"[:30000]
 
 def html_to_text(page: str) -> str:
     page = re.sub(r"<(script|style|noscript|svg|iframe)[\s\S]*?</\1>", " ", page, flags=re.I)
