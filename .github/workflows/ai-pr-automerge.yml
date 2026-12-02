@@ -1,14 +1,14 @@
-# PR Guard + Auto-merge (every pull request)
+# PR Guard + Auto-merge (eligible internal pull requests)
 #
-# Runs on EVERY pull request opened from a branch inside this repo by you or
-# someone with access (owner / member / collaborator) - Jules, Codex, Copilot,
-# Claude or your own PRs alike. Dependabot PRs have their own workflow.
-# Fork PRs from outside contributors are NOT auto-merged (public repo).
-# Draft PRs wait until they are marked ready for review.
+# Runs on internal pull requests opened from branches in this repo by you or
+# someone with access (owner / member / collaborator). AI-agent branches
+# (agent/*) are intentionally excluded so their PRs stay open for owner review.
+# Dependabot PRs have their own workflow. Fork PRs from outside contributors
+# are NOT auto-merged (public repo). Draft PRs wait until they are marked ready.
 #   1. Runs safety checks on the diff (it never runs the PR's code).
 #   2. If they pass, turns on GitHub auto-merge. GitHub then merges ONLY
 #      after the required CI check passes (set in your branch ruleset).
-#   3. If they fail, it turns auto-merge off, adds "needs-human-review",
+#   3. If they fail, turns auto-merge off, adds "needs-human-review",
 #      and comments with the reasons.
 #
 # Uses pull_request_target so this file and its rules always come from
@@ -31,6 +31,7 @@ jobs:
   guard:
     if: >-
       github.event.pull_request.draft == false &&
+      !startsWith(github.event.pull_request.head.ref, 'agent/') &&
       github.event.pull_request.user.login != 'dependabot[bot]' &&
       github.event.pull_request.head.repo.full_name == github.repository &&
       contains(fromJSON('["OWNER", "MEMBER", "COLLABORATOR"]'), github.event.pull_request.author_association)
