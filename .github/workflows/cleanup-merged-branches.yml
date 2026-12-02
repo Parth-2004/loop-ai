@@ -1,0 +1,56 @@
+# Delete the branch of every merged pull request.
+#
+# GitHub's "Automatically delete head branches" setting doesn't reliably fire
+# when the GitHub Actions bot does the merge (auto-merge), so this workflow
+# does it: right after a PR closes, and every hour as a safety net (the hourly
+# run also catches merges made by the bot, which can't trigger workflows).
+# It never deletes the default branch or a branch that still has an open PR.
+name: Delete merged branches
+
+on:
+  pull_request_target:
+    types: [closed]
+  schedule:
+    - cron: "17 * * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  pull-requests: read
+
+concurrency:
+  group: delete-merged-branches
+  cancel-in-progress: false
+
+jobs:
+  cleanup:
+    runs-on: ubuntu-latest
+    env:
+      GH_TOKEN: ${{ secrets.AUTOMERGE_TOKEN || secrets.GITHUB_TOKEN }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - name: Delete branches of merged PRs
+        run: |
+          set -uo pipefail
+          default=$(gh api "repos/$GH_REPO" --jq .default_branch)
+          # Branches that still back an open PR are kept
+          gh api "repos/$GH_REPO/pulls?state=open&per_page=100" --jq '.[].head.ref' | sort -u > open.txt
+          # Existing branches
+          gh api "repos/$GH_REPO/branches?per_page=100" --paginate --jq '.[].name' | sort -u > branches.txt
+          # Head branches of recently merged PRs from this repo (not forks)
+          gh api "repos/$GH_REPO/pulls?state=closed&sort=updated&direction=desc&per_page=100" \
+            --jq ".[] | select(.merged_at != null and .head.repo.full_name == \"$GH_REPO\") | .head.ref" \
+            | sort -u > merged.txt
+          deleted=0
+          while read -r ref; do
+            [ -z "$ref" ] && continue
+            [ "$ref" = "$default" ] && continue
+            grep -qxF "$ref" branches.txt || continue
+            if grep -qxF "$ref" open.txt; then echo "keep (open PR): $ref"; continue; fi
+            if gh api -X DELETE "repos/$GH_REPO/git/refs/heads/$ref" >/dev/null 2>&1; then
+              echo "deleted: $ref"; deleted=$((deleted+1))
+            else
+              echo "could not delete: $ref"
+            fi
+          done < merged.txt
+          echo "Deleted $deleted merged branch(es)."
