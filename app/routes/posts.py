@@ -36,7 +36,7 @@ def _parse_dt(v) -> datetime | None:
 def stats(uid: int = Depends(current_user_id), db: Session = Depends(get_db)):
     counts = dict(db.execute(select(Post.status, func.count()).where(Post.user_id == uid).group_by(Post.status)).all())
     upcoming = db.scalars(select(Post).where(Post.user_id == uid, Post.status.in_(["pending_approval", "approved", "generating", "changes_requested"]))
-                          .order_by(Post.scheduled_for.is_not(None), Post.scheduled_for).limit(8)).all()
+                          .order_by(Post.scheduled_for.is_(None), Post.scheduled_for.asc(), Post.created_at.asc()).limit(8)).all()
     nxt = db.scalar(select(Schedule).where(Schedule.user_id == uid, Schedule.active.is_(True)).order_by(Schedule.next_run_at).limit(1))
     return {
         "counts": counts,
