@@ -1,6 +1,7 @@
 # AI PR Guard + Auto-merge
 #
-# For PRs from AI agents (branch starts with jules/ or codex/, or has the
+# For PRs from AI agents (branch starts with jules/, codex/, agent/, copilot/,
+# claude/, cursor/ or devin/, or has the
 # "ai-agent" label):
 #   1. Runs safety checks on the diff (it never runs the PR's code).
 #   2. If they pass, turns on GitHub auto-merge. GitHub then merges ONLY
@@ -30,6 +31,11 @@ jobs:
       github.event.pull_request.draft == false && (
         startsWith(github.event.pull_request.head.ref, 'jules/') ||
         startsWith(github.event.pull_request.head.ref, 'codex/') ||
+        startsWith(github.event.pull_request.head.ref, 'agent/') ||
+        startsWith(github.event.pull_request.head.ref, 'copilot/') ||
+        startsWith(github.event.pull_request.head.ref, 'claude/') ||
+        startsWith(github.event.pull_request.head.ref, 'cursor/') ||
+        startsWith(github.event.pull_request.head.ref, 'devin/') ||
         contains(github.event.pull_request.labels.*.name, 'ai-agent')
       )
     runs-on: ubuntu-latest
