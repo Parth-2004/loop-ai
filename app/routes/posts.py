@@ -105,6 +105,7 @@ def regenerate(pid: int, body: dict = Body(default_factory=dict), uid: int = Dep
     if post.status in BUSY:
         raise HTTPException(409, f"Post is {post.status}")
     post.status = "generating"
+    post.approval_token = None
     db.commit()
     run_generation(post.id, force_media=bool(body.get("media")))
     return {"post": post_dict(db, post)}
