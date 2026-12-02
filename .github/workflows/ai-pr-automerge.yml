@@ -1,8 +1,10 @@
-# AI PR Guard + Auto-merge
+# PR Guard + Auto-merge (every pull request)
 #
-# For PRs from AI agents (branch starts with jules/, codex/, agent/, copilot/,
-# claude/, cursor/ or devin/, or has the
-# "ai-agent" label):
+# Runs on EVERY pull request opened from a branch inside this repo by you or
+# someone with access (owner / member / collaborator) - Jules, Codex, Copilot,
+# Claude or your own PRs alike. Dependabot PRs have their own workflow.
+# Fork PRs from outside contributors are NOT auto-merged (public repo).
+# Draft PRs wait until they are marked ready for review.
 #   1. Runs safety checks on the diff (it never runs the PR's code).
 #   2. If they pass, turns on GitHub auto-merge. GitHub then merges ONLY
 #      after the required CI check passes (set in your branch ruleset).
@@ -10,7 +12,7 @@
 #      and comments with the reasons.
 #
 # Uses pull_request_target so this file and its rules always come from
-# main. An AI PR can't edit the guard to let itself through.
+# main. A PR can't edit the guard to let itself through.
 name: AI PR Auto-merge
 
 on:
@@ -28,16 +30,10 @@ concurrency:
 jobs:
   guard:
     if: >-
-      github.event.pull_request.draft == false && (
-        startsWith(github.event.pull_request.head.ref, 'jules/') ||
-        startsWith(github.event.pull_request.head.ref, 'codex/') ||
-        startsWith(github.event.pull_request.head.ref, 'agent/') ||
-        startsWith(github.event.pull_request.head.ref, 'copilot/') ||
-        startsWith(github.event.pull_request.head.ref, 'claude/') ||
-        startsWith(github.event.pull_request.head.ref, 'cursor/') ||
-        startsWith(github.event.pull_request.head.ref, 'devin/') ||
-        contains(github.event.pull_request.labels.*.name, 'ai-agent')
-      )
+      github.event.pull_request.draft == false &&
+      github.event.pull_request.user.login != 'dependabot[bot]' &&
+      github.event.pull_request.head.repo.full_name == github.repository &&
+      contains(fromJSON('["OWNER", "MEMBER", "COLLABORATOR"]'), github.event.pull_request.author_association)
     runs-on: ubuntu-latest
     env:
       # Optional: add a fine-grained PAT as the AUTOMERGE_TOKEN secret so
@@ -121,7 +117,7 @@ jobs:
         run: |
           gh label create needs-human-review --color B60205 --force >/dev/null
           gh pr edit "$PR" --add-label needs-human-review
-          printf '🛑 **Auto-merge blocked.** This AI PR needs a manual review:\n\n%s\n' "$REASONS" > body.md
+          printf '🛑 **Auto-merge blocked.** This PR needs a manual review:\n\n%s\n' "$REASONS" > body.md
           gh pr comment "$PR" --body-file body.md
           exit 1
 
