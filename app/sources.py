@@ -2,24 +2,79 @@
 import email
 import html as html_lib
 import imaplib
+import ipaddress
 import re
+import socket
 from email import policy
+from urllib.parse import urljoin, urlsplit
 
 import httpx
+
+
+MAX_PAGE_BYTES = 1_000_000
+MAX_REDIRECTS = 5
+_REDIRECT_CODES = {301, 302, 303, 307, 308}
+
+
+def _validate_public_url(url: str) -> str:
+    try:
+        parsed = urlsplit(url)
+        port = parsed.port
+    except ValueError as exc:
+        raise ValueError("Invalid website URL") from exc
+    if parsed.scheme not in ("http", "https") or not parsed.hostname or parsed.username or parsed.password:
+        raise ValueError("Website URL must be a public HTTP or HTTPS address")
+    if port not in (None, 80 if parsed.scheme == "http" else 443):
+        raise ValueError("Website URLs may only use the standard HTTP or HTTPS port")
+    host = parsed.hostname
+    try:
+        addresses = [ipaddress.ip_address(host)]
+    except ValueError:
+        try:
+            addresses = [ipaddress.ip_address(item[4][0]) for item in socket.getaddrinfo(
+                host, port or (443 if parsed.scheme == "https" else 80), type=socket.SOCK_STREAM
+            )]
+        except (OSError, ValueError) as exc:
+            raise ValueError("Website host could not be resolved") from exc
+    if not addresses or any(not address.is_global for address in addresses):
+        raise ValueError("Website host must resolve only to public IP addresses")
+    return url
 
 
 def fetch_website_text(url: str) -> str:
     if not url:
         return ""
     target = url if re.match(r"^https?://", url, re.I) else f"https://{url}"
-    r = httpx.get(target, headers={"User-Agent": "Mozilla/5.0 (compatible; LoopAI/1.0; +brand-analysis)"}, timeout=15, follow_redirects=True)
-    r.raise_for_status()
-    page = r.text
+    headers = {"User-Agent": "Mozilla/5.0 (compatible; LoopAI/1.0; +brand-analysis)"}
+    with httpx.Client(headers=headers, timeout=15, follow_redirects=False) as client:
+        for redirect_count in range(MAX_REDIRECTS + 1):
+            target = _validate_public_url(target)
+            with client.stream("GET", target) as r:
+                if r.status_code in _REDIRECT_CODES:
+                    if redirect_count == MAX_REDIRECTS:
+                        raise ValueError("Website exceeded the redirect limit")
+                    location = r.headers.get("location")
+                    if not location:
+                        r.raise_for_status()
+                        raise ValueError("Website redirect has no destination")
+                    target = urljoin(target, location)
+                    continue
+                r.raise_for_status()
+                chunks = []
+                size = 0
+                for chunk in r.iter_bytes():
+                    size += len(chunk)
+                    if size > MAX_PAGE_BYTES:
+                        raise ValueError("Website response is too large")
+                    chunks.append(chunk)
+                page = b"".join(chunks).decode(r.encoding or "utf-8", errors="replace")
+                break
+        else:
+            raise ValueError("Website exceeded the redirect limit")
     meta = "\n".join(
         re.findall(r"<meta[^>]+(?:name|property)=[\"'](?:description|og:description|og:title)[\"'][^>]*content=[\"']([^\"']+)", page, re.I)
     )
     return f"{meta}\n{html_to_text(page)}"[:30000]
-
 
 def html_to_text(page: str) -> str:
     page = re.sub(r"<(script|style|noscript|svg|iframe)[\s\S]*?</\1>", " ", page, flags=re.I)
