@@ -151,3 +151,7 @@ stores only an AI summary.
 - `.env` and local databases are git-ignored; secrets live only in Render's environment.
 - Passwords are hashed with bcrypt; social tokens and mailbox passwords are encrypted with AES-GCM.
 - Sessions are httpOnly cookies, marked `Secure` in production.
+
+## License
+
+Released under the [MIT License](LICENSE).
